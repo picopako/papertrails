@@ -29,7 +29,7 @@ const hypot2 = (a, b) => Math.sqrt(a * a + b * b);
 const params = new URLSearchParams(location.search);
 const seedParam = parseInt(params.get('seed') ?? '', 10);
 const seed = Number.isFinite(seedParam) ? seedParam : CONFIG.DEFAULT_SEED;
-const quality = QUALITY[params.get('quality')] ? params.get('quality') : CONFIG.DEFAULT_QUALITY;
+const quality = QUALITY[params.get('quality')] ? params.get('quality') : /pico|quest/i.test(navigator.userAgent) ? 'low' : CONFIG.DEFAULT_QUALITY;
 const muted = params.get('mute') === '1';
 const showHint = params.get('hint') !== '0';
 
