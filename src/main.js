@@ -1,3 +1,4 @@
+import { installXR } from './pico.mjs';
 // Pop-up Atlas composition root.
 // URL params: ?seed=N  ?quality=low|med|high  ?mute=1  ?hint=0  ?night=1  ?life=0  ?animals=0
 import * as THREE from 'three';
@@ -81,10 +82,19 @@ async function boot() {
   const idle = { x: 0, z: 0 };
   const _right = new THREE.Vector3();
 
+  let vr;
   function update(dt) {
-    state.time = loop.time;
-    state.frame = loop.frame;
-    const input = controls.getInput(dt) || idle;
+    state.time += dt;
+    state.frame++;
+    let input = controls.getInput(dt) || idle;
+    if (vr?.active) {
+      follow.camera.getWorldDirection(direction);
+      direction.y = 0;
+      direction.normalize();
+      const { x, z } = direction;
+      input = { x: x * vr.y - z * vr.x, z: z * vr.y + x * vr.x };
+      if (vr.pressed) views.next();
+    }
     traveller.update(dt, game.modal() ? idle : input); // No walking while the atlas page is open.
     const p = traveller.position;
     const t = state.traveller;
@@ -112,7 +122,7 @@ async function boot() {
   }
 
   const loop = createLoop({ update, render });
-
+  const direction = new THREE.Vector3();
   // ---- resize -----------------------------------------------------------------------------------
   function resize() {
     const w = Math.max(1, window.innerWidth);
@@ -160,6 +170,29 @@ async function boot() {
   if (life) life.update(0, traveller.position, follow.camera);
   lights.update(0, traveller, follow.camera);
   render(0);
+  const xrCamera = follow.camera.clone();
+  vr = installXR(THREE, renderer, scene, xrCamera, {
+    title: '纸境漫游|Paper trails', sides: 4, colors: ['#45352a', '#edbd74', '#fff2ce'],
+    icon: 'M-36 -28 L-9 -18 L13 -31 L36 -22 V29 L13 20 L-9 32 L-36 22 Z M-9 -18 V32 M13 -31 V20',
+    hint: '右捏行走 · 左捏换视角 · 摇杆移动|Pinch R to walk · L to change view · Stick to move',
+    enter() { loop.stop(); if (game.modal()) game.atlasmap.toggle(); },
+    leave() { loop.start(); },
+    actions: [['换视角|View', () => views.next()], ['昼夜|Day / night', () => daynight.toggle()], ['音乐|Music', () => music.toggle()]],
+  });
+  renderer.setAnimationLoop((now, frame) => {
+    if (!frame || !vr.begin(now, frame)) return;
+    update(vr.dt);
+    // The desktop camera looks down at a book from ten units above it.
+    // Keep the XR horizon level and place the viewer close to the traveller.
+    follow.camera.getWorldDirection(direction);
+    direction.y = 0;
+    direction.normalize();
+    xrCamera.position.copy(traveller.position).addScaledVector(direction, -[1.8, 3, .6, 2.5, 1.2][views.index % 5]);
+    xrCamera.position.y += [1.15, 2.1, .85, 1.8, .95][views.index % 5];
+    xrCamera.quaternion.copy(follow.camera.quaternion);
+    vr.draw();
+  });
+
   loop.start();
 }
 
